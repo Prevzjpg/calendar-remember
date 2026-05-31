@@ -1,0 +1,135 @@
+{
+  "description": "SMS Phone Verification",
+  "states": [
+    {
+      "name": "Trigger",
+      "type": "trigger",
+      "transitions": [
+        { "event": "incomingMessage" },
+        { "event": "incomingCall" },
+        { "event": "incomingConversationMessage" },
+        { "next": "send_sms_otp", "event": "incomingRequest" },
+        { "event": "incomingParent" }
+      ],
+      "properties": { "offset": { "x": 0, "y": 0 } }
+    },
+    {
+      "name": "send_sms_otp",
+      "type": "run-function",
+      "transitions": [
+        { "next": "ask_for_code", "event": "success" },
+        { "next": "error_message", "event": "fail" }
+      ],
+      "properties": {
+        "service_sid": "ZSbb0c7f134297ee10705bc53620df8249",
+        "environment_sid": "ZE7cea9e5b5c0f12d146e91908dae16e06",
+        "function_sid": "ZH3f2aeb86a4be5bd5632b3884480a77b7",
+        "parameters": [
+          { "value": "{{contact.channel.address}}", "key": "to" }
+        ],
+        "url": "https://verify-6203-sqd8ui.twil.io/start-verify",
+        "offset": { "x": 0, "y": 260 }
+      }
+    },
+    {
+      "name": "ask_for_code",
+      "type": "send-and-wait-for-reply",
+      "transitions": [
+        { "next": "check_otp", "event": "incomingMessage" },
+        { "event": "timeout" }
+      ],
+      "properties": {
+        "offset": { "x": 0, "y": 500 },
+        "timeout": "3600",
+        "body": "Welcome to Calendar Remember! A 6-digit verification code was just sent to your phone. Please reply with that code to verify your number.",
+        "from": "{{flow.channel.address}}",
+        "to": "{{contact.channel.address}}"
+      }
+    },
+    {
+      "name": "check_otp",
+      "type": "run-function",
+      "transitions": [
+        { "next": "check_result", "event": "success" },
+        { "next": "error_message", "event": "fail" }
+      ],
+      "properties": {
+        "service_sid": "ZSbb0c7f134297ee10705bc53620df8249",
+        "environment_sid": "ZE7cea9e5b5c0f12d146e91908dae16e06",
+        "function_sid": "ZH7b1728e8a70619a371f08784aa6d1bf7",
+        "parameters": [
+          { "value": "{{contact.channel.address}}", "key": "to" },
+          { "value": "{{widgets.ask_for_code.inbound.Body}}", "key": "code" }
+        ],
+        "url": "https://verify-6203-sqd8ui.twil.io/check-verify",
+        "offset": { "x": 0, "y": 740 }
+      }
+    },
+    {
+      "name": "check_result",
+      "type": "split-based-on",
+      "transitions": [
+        { "next": "fail_message", "event": "noMatch" },
+        {
+          "next": "success_message",
+          "event": "match",
+          "conditions": [
+            {
+              "friendly_name": "If value equal_to true",
+              "arguments": [ "{{widgets.check_otp.parsed.success}}" ],
+              "type": "equal_to",
+              "value": "true"
+            }
+          ]
+        }
+      ],
+      "properties": {
+        "input": "{{widgets.check_otp.parsed.success}}",
+        "offset": { "x": 0, "y": 980 }
+      }
+    },
+    {
+      "name": "success_message",
+      "type": "send-message",
+      "transitions": [
+        { "event": "sent" }
+      ],
+      "properties": {
+        "offset": { "x": -300, "y": 1220 },
+        "to": "{{contact.channel.address}}",
+        "from": "{{flow.channel.address}}",
+        "body": "✅ Your phone number has been verified! You're all set with Calendar Remember."
+      }
+    },
+    {
+      "name": "fail_message",
+      "type": "send-message",
+      "transitions": [
+        { "next": "ask_for_code", "event": "sent" }
+      ],
+      "properties": {
+        "offset": { "x": 300, "y": 1220 },
+        "to": "{{contact.channel.address}}",
+        "from": "{{flow.channel.address}}",
+        "body": "❌ That code doesn't match. Please reply with the correct 6-digit code."
+      }
+    },
+    {
+      "name": "error_message",
+      "type": "send-message",
+      "transitions": [
+        { "event": "sent" }
+      ],
+      "properties": {
+        "offset": { "x": 600, "y": 500 },
+        "to": "{{contact.channel.address}}",
+        "from": "{{flow.channel.address}}",
+        "body": "Sorry, we couldn't send a verification code. Please try again later."
+      }
+    }
+  ],
+  "initial_state": "Trigger",
+  "flags": {
+    "allow_concurrent_calls": true
+  }
+}

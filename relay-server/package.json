@@ -1,0 +1,18 @@
+{
+  "name": "calendar-remember-relay",
+  "version": "1.0.0",
+  "description": "Twilio Conversation Relay WebSocket server for Calendar Remember",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0",
+    "express": "^4.21.0",
+    "@anthropic-ai/sdk": "^0.39.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

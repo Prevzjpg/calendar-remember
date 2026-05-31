@@ -1,0 +1,169 @@
+{
+  "description": "SMS Appointment Reminder with Escalation Cascade",
+  "states": [
+    {
+      "name": "Trigger",
+      "type": "trigger",
+      "transitions": [
+        { "event": "incomingMessage" },
+        { "event": "incomingCall" },
+        { "event": "incomingConversationMessage" },
+        { "next": "split_confirmation", "event": "incomingRequest" },
+        { "event": "incomingParent" }
+      ],
+      "properties": {
+        "offset": { "x": 0, "y": 0 }
+      }
+    },
+
+    {
+      "name": "split_confirmation",
+      "type": "split-based-on",
+      "transitions": [
+        { "next": "send_info_sms", "event": "noMatch" },
+        {
+          "next": "send_reminder",
+          "event": "match",
+          "conditions": [
+            {
+              "friendly_name": "If requiresConfirmation is true",
+              "arguments": ["{{flow.data.requiresConfirmation}}"],
+              "type": "equal_to",
+              "value": "true"
+            }
+          ]
+        }
+      ],
+      "properties": {
+        "input": "{{flow.data.requiresConfirmation}}",
+        "offset": { "x": 0, "y": 200 }
+      }
+    },
+
+    {
+      "name": "send_info_sms",
+      "type": "send-message",
+      "transitions": [
+        { "event": "sent" },
+        { "event": "failed" }
+      ],
+      "properties": {
+        "body": "Hi {{flow.data.patientName}}, just a friendly reminder: {{flow.data.appointmentTime}}. See you then!",
+        "from": "{{flow.channel.address}}",
+        "to": "{{flow.data.seniorPhone}}",
+        "offset": { "x": 500, "y": 400 }
+      }
+    },
+
+    {
+      "name": "send_reminder",
+      "type": "send-and-wait-for-reply",
+      "transitions": [
+        { "next": "check_reply", "event": "incomingMessage" },
+        { "next": "escalation_warning", "event": "timeout" },
+        { "event": "deliveryFailure" }
+      ],
+      "properties": {
+        "body": "Hi {{flow.data.patientName}}, reminder: {{flow.data.appointmentTime}}. Reply 1 to confirm.",
+        "from": "{{flow.channel.address}}",
+        "to": "{{flow.data.seniorPhone}}",
+        "timeout": "{{flow.data.confirmationTimeout}}",
+        "offset": { "x": 0, "y": 400 }
+      }
+    },
+
+    {
+      "name": "check_reply",
+      "type": "split-based-on",
+      "transitions": [
+        { "next": "escalation_warning", "event": "noMatch" },
+        {
+          "next": "confirmed_sms",
+          "event": "match",
+          "conditions": [
+            {
+              "friendly_name": "If reply is 1",
+              "arguments": ["{{widgets.send_reminder.inbound.Body}}"],
+              "type": "equal_to",
+              "value": "1"
+            }
+          ]
+        }
+      ],
+      "properties": {
+        "input": "{{widgets.send_reminder.inbound.Body}}",
+        "offset": { "x": 0, "y": 650 }
+      }
+    },
+
+    {
+      "name": "confirmed_sms",
+      "type": "send-message",
+      "transitions": [
+        { "next": "notify_family", "event": "sent" },
+        { "event": "failed" }
+      ],
+      "properties": {
+        "body": "Thank you {{flow.data.patientName}}, confirmed: {{flow.data.appointmentTime}}. See you then!",
+        "from": "{{flow.channel.address}}",
+        "to": "{{flow.data.seniorPhone}}",
+        "offset": { "x": 0, "y": 900 }
+      }
+    },
+
+    {
+      "name": "notify_family",
+      "type": "send-message",
+      "transitions": [
+        { "event": "sent" },
+        { "event": "failed" }
+      ],
+      "properties": {
+        "body": "✓ {{flow.data.patientName}} confirmed their appointment for {{flow.data.appointmentTime}}.",
+        "from": "{{flow.channel.address}}",
+        "to": "{{flow.data.familyPhone}}",
+        "offset": { "x": 0, "y": 1100 }
+      }
+    },
+
+    {
+      "name": "escalation_warning",
+      "type": "send-message",
+      "transitions": [
+        { "next": "trigger_call", "event": "sent" },
+        { "event": "failed" }
+      ],
+      "properties": {
+        "body": "Hi {{flow.data.patientName}}, we haven't heard from you. We'll try to reach you by phone shortly.",
+        "from": "{{flow.channel.address}}",
+        "to": "{{flow.data.seniorPhone}}",
+        "offset": { "x": -350, "y": 900 }
+      }
+    },
+
+    {
+      "name": "trigger_call",
+      "type": "make-http-request",
+      "transitions": [
+        { "event": "success" },
+        { "event": "failed" }
+      ],
+      "properties": {
+        "method": "POST",
+        "url": "https://YOUR_SERVICE.twil.io/trigger-voice-flow",
+        "content_type": "application/x-www-form-urlencoded;charset=utf-8",
+        "parameters": [
+          { "key": "seniorPhone",      "value": "{{flow.data.seniorPhone}}" },
+          { "key": "familyPhone",      "value": "{{flow.data.familyPhone}}" },
+          { "key": "patientName",      "value": "{{flow.data.patientName}}" },
+          { "key": "appointmentTime",  "value": "{{flow.data.appointmentTime}}" }
+        ],
+        "offset": { "x": -350, "y": 1100 }
+      }
+    }
+  ],
+  "initial_state": "Trigger",
+  "flags": {
+    "allow_concurrent_calls": true
+  }
+}

@@ -1,0 +1,208 @@
+{
+  "description": "Senior.io — Senior Phone Verification (Onboarding)",
+  "states": [
+    {
+      "name": "Trigger",
+      "type": "trigger",
+      "transitions": [
+        {
+          "event": "incomingRequest",
+          "next": "send_verify_otp"
+        }
+      ],
+      "properties": {
+        "offset": { "x": 0, "y": 0 }
+      }
+    },
+
+    {
+      "name": "send_verify_otp",
+      "type": "make-http-request",
+      "transitions": [
+        {
+          "event": "success",
+          "next": "send_instructions_sms"
+        },
+        {
+          "event": "failed",
+          "next": "notify_family_error"
+        }
+      ],
+      "properties": {
+        "method": "POST",
+        "url": "https://YOUR_REGION-YOUR_PROJECT_ID.cloudfunctions.net/verifyPhoneSend",
+        "body": "phoneNumber={{trigger.request.parameters.seniorPhone}}",
+        "content_type": "application/x-www-form-urlencoded",
+        "offset": { "x": 0, "y": 200 }
+      }
+    },
+
+    {
+      "name": "send_instructions_sms",
+      "type": "send-and-wait-for-reply",
+      "transitions": [
+        {
+          "event": "incomingMessage",
+          "next": "check_verify_code"
+        },
+        {
+          "event": "timeout",
+          "next": "notify_family_timeout"
+        },
+        {
+          "event": "deliveryFailure",
+          "next": "notify_family_error"
+        }
+      ],
+      "properties": {
+        "from": "{{flow.channel.address}}",
+        "to": "{{trigger.request.parameters.seniorPhone}}",
+        "body": "Hi {{trigger.request.parameters.seniorName}}! {{trigger.request.parameters.familyName}} has added you to Senior.io 📅. You should have just received a verification code — please reply to this message with that code to confirm your phone number. (It may appear automatically on your screen!)",
+        "timeout": "180",
+        "offset": { "x": 0, "y": 420 }
+      }
+    },
+
+    {
+      "name": "check_verify_code",
+      "type": "make-http-request",
+      "transitions": [
+        {
+          "event": "success",
+          "next": "split_on_verified"
+        },
+        {
+          "event": "failed",
+          "next": "notify_family_error"
+        }
+      ],
+      "properties": {
+        "method": "POST",
+        "url": "https://YOUR_REGION-YOUR_PROJECT_ID.cloudfunctions.net/verifyPhoneCheck",
+        "body": "phoneNumber={{trigger.request.parameters.seniorPhone}}&code={{widgets.send_instructions_sms.inbound.Body}}&userUid={{trigger.request.parameters.userUid}}",
+        "content_type": "application/x-www-form-urlencoded",
+        "offset": { "x": 0, "y": 660 }
+      }
+    },
+
+    {
+      "name": "split_on_verified",
+      "type": "split-based-on",
+      "transitions": [
+        {
+          "event": "match",
+          "next": "notify_senior_welcome",
+          "conditions": [
+            {
+              "friendly_name": "If verified is true",
+              "type": "equal_to",
+              "value": "true"
+            }
+          ]
+        },
+        {
+          "event": "noMatch",
+          "next": "notify_senior_wrong_code"
+        }
+      ],
+      "properties": {
+        "input": "{{widgets.check_verify_code.parsed.verified}}",
+        "offset": { "x": 0, "y": 880 }
+      }
+    },
+
+    {
+      "name": "notify_senior_welcome",
+      "type": "send-message",
+      "transitions": [
+        {
+          "event": "sent",
+          "next": "notify_family_success"
+        },
+        {
+          "event": "failed",
+          "next": "notify_family_success"
+        }
+      ],
+      "properties": {
+        "from": "{{flow.channel.address}}",
+        "to": "{{trigger.request.parameters.seniorPhone}}",
+        "body": "You're all set, {{trigger.request.parameters.seniorName}}! ✅ Your number is confirmed. You'll receive appointment reminders from your family here.",
+        "offset": { "x": -350, "y": 1100 }
+      }
+    },
+
+    {
+      "name": "notify_family_success",
+      "type": "send-message",
+      "transitions": [],
+      "properties": {
+        "from": "{{flow.channel.address}}",
+        "to": "{{trigger.request.parameters.familyPhone}}",
+        "body": "✅ {{trigger.request.parameters.seniorName}}'s phone number is now verified on Senior.io! Appointment reminders will be sent to them automatically.",
+        "offset": { "x": -350, "y": 1320 }
+      }
+    },
+
+    {
+      "name": "notify_senior_wrong_code",
+      "type": "send-message",
+      "transitions": [
+        {
+          "event": "sent",
+          "next": "notify_family_wrong_code"
+        },
+        {
+          "event": "failed",
+          "next": "notify_family_wrong_code"
+        }
+      ],
+      "properties": {
+        "from": "{{flow.channel.address}}",
+        "to": "{{trigger.request.parameters.seniorPhone}}",
+        "body": "Hmm, that code didn't match 🙁. No worries — ask {{trigger.request.parameters.familyName}} to send the invitation again.",
+        "offset": { "x": 350, "y": 1100 }
+      }
+    },
+
+    {
+      "name": "notify_family_wrong_code",
+      "type": "send-message",
+      "transitions": [],
+      "properties": {
+        "from": "{{flow.channel.address}}",
+        "to": "{{trigger.request.parameters.familyPhone}}",
+        "body": "⚠️ {{trigger.request.parameters.seniorName}} entered an incorrect verification code. You can try sending the invitation again from the app.",
+        "offset": { "x": 350, "y": 1320 }
+      }
+    },
+
+    {
+      "name": "notify_family_timeout",
+      "type": "send-message",
+      "transitions": [],
+      "properties": {
+        "from": "{{flow.channel.address}}",
+        "to": "{{trigger.request.parameters.familyPhone}}",
+        "body": "⏱️ {{trigger.request.parameters.seniorName}} hasn't replied to the verification SMS yet. You may want to follow up with them directly.",
+        "offset": { "x": 700, "y": 660 }
+      }
+    },
+
+    {
+      "name": "notify_family_error",
+      "type": "send-message",
+      "transitions": [],
+      "properties": {
+        "from": "{{flow.channel.address}}",
+        "to": "{{trigger.request.parameters.familyPhone}}",
+        "body": "⚠️ There was a problem verifying {{trigger.request.parameters.seniorName}}'s number. Please try again from the app.",
+        "offset": { "x": -700, "y": 420 }
+      }
+    }
+  ],
+  "initial_state": "Trigger",
+  "flags": {
+    "allow_concurrent_calls": true
+  }
+}
